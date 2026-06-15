@@ -1,0 +1,1956 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stockeo</title>
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"
+    ></script>
+    <link rel="stylesheet" href="css/estilos.css" />
+  </head>
+  <body
+    x-data="{
+    vista: 'pos',
+    menuAbierto: false,
+    modalCobro: false,
+    drawerAbierto: false,
+    busqueda: '',
+    nuevoProducto: { nombre: '', precio: '', codigo: '', categoria: 'abarrotes' },
+    recibido: '',
+    metodoPago: 'Efectivo',
+    codigoScanner: '',
+    mensajeError: '',
+    carrito: [],
+    productoEditando: null,
+    indiceEditando: null,
+    modalEditar: false,
+    busquedaProveedor: '',
+    filtroProveedor: 'todos',
+    modalProveedor: false,
+    proveedorEditando: null,
+    indiceProveedor: null,
+    modalPago: false,
+    tabProveedor: 'info',
+    indicePago: null,
+    nuevoPago: { nota: '', monto: '', metodo: 'Efectivo' },
+    filtroReporte: 'todos',
+    vistaCierre: false,
+    mesSeleccionado: 'Junio 2026',
+    gastosOperativos: '',
+    metaMensual: '',
+    modalDetalleHistorial: false,
+    itemHistorial: null,
+    historial: [],
+    errorNombreProducto: '',
+    errorNombreEdicion: '',
+    verNotificaciones: false,
+    notificaciones: [],
+    verIconos: false,
+    busquedaInventario: '',
+    filtroInventario: 'todos',
+    modalAgregarProducto: false,
+   nuevoProductoInv: { nombre: '', precio: '', codigo: '', costo: '', stock: '', categoria: 'abarrotes' },
+
+categorias: {
+    abarrotes: { icono: '🛒', color: '#f59e0b' },
+    bebidas:   { icono: '🥤', color: '#38bdf8' },
+    lacteos:   { icono: '🥛', color: '#e2e8f0' },
+    botanas:   { icono: '🍿', color: '#f97316' },
+    higiene:   { icono: '🧼', color: '#a78bfa' },
+    limpieza:  { icono: '🧹', color: '#4ade80' },
+},
+    catalogo: [
+    { codigo: '001', nombre: 'Sabritas',   precio: 30, stock: 12, categoria: 'botanas' },
+    { codigo: '002', nombre: 'Coca Cola',  precio: 18, stock: 3,  categoria: 'bebidas' },
+    { codigo: '003', nombre: 'Gansito',    precio: 22, stock: 0,  categoria: 'botanas' },
+    { codigo: '004', nombre: 'Agua 1L',    precio: 15, stock: 8,  categoria: 'bebidas' },
+    { codigo: '005', nombre: 'Chicles',    precio: 5,  stock: 20, categoria: 'botanas' },
+    { codigo: '006', nombre: 'Pan Bimbo',  precio: 35, stock: 2,  categoria: 'abarrotes' },
+    { codigo: '007', nombre: 'Suavitel',   precio: 28, stock: 5,  categoria: 'limpieza' },
+    { codigo: '008', nombre: 'Fanta',      precio: 18, stock: 0,  categoria: 'bebidas' },
+    { codigo: '009', nombre: 'Doritos',    precio: 25, stock: 1,  categoria: 'botanas' },
+    { codigo: '010', nombre: 'Jabón Zote', precio: 12, stock: 7,  categoria: 'limpieza' }
+],
+proveedores: [
+    { nombre: 'Distribuidora Bimbo', repartidor: 'Carlos Mendoza', telefono: '877-123-4567', diaPreventa: 'Lunes', diaEntrega: 'Martes', adeudo: 650.00, lista: Array.from({length: 100}, () => ({producto: '', cantidad: ''})) },
+    { nombre: 'Sabritas Guadalajara', repartidor: 'Juan Pérez', telefono: '333-987-6543', diaPreventa: 'Miércoles', diaEntrega: 'Jueves', adeudo: 0, lista: Array.from({length: 100}, () => ({producto: '', cantidad: ''})) },
+    { nombre: 'Coca Cola FEMSA', repartidor: 'Roberto Sánchez', telefono: '811-456-7890', diaPreventa: 'Lunes', diaEntrega: 'Martes', adeudo: 1200.00, lista: Array.from({length: 100}, () => ({producto: '', cantidad: ''})) }
+],
+    
+    mostrarError(mensaje) {
+        this.mensajeError = mensaje
+        setTimeout(() => { this.mensajeError = '' }, 5000)
+    },
+
+    escanear() {
+        let codigo = this.codigoScanner.trim()
+        if (!codigo) return
+        let producto = this.catalogo.find(p => p.codigo === codigo)
+        if (producto) {
+            if (producto.stock === 0) {
+                this.mostrarError('⚠️ Producto agotado: ' + producto.nombre)
+                this.codigoScanner = ''
+                return
+            }
+            let enCarrito = this.carrito.find(p => p.codigo === codigo)
+            if (enCarrito) {
+                if (enCarrito.cantidad < producto.stock) {
+                    enCarrito.cantidad++
+                } else {
+                    this.mostrarError('⚠️ No hay más stock de: ' + producto.nombre)
+                }
+            } else {
+                this.carrito.push({ ...producto, cantidad: 1 })
+            }
+            this.mensajeError = ''
+        } else {
+            this.mostrarError('⚠️ Producto no encontrado: ' + codigo)
+        }
+        this.codigoScanner = ''
+    },
+
+    guardarProductoRapido() {
+        this.errorNombreProducto = ''
+        if (!this.nuevoProducto.nombre || !this.nuevoProducto.precio || !this.nuevoProducto.codigo) return
+        if (parseFloat(this.nuevoProducto.precio) <= 0) return
+        if (this.catalogo.find(p => p.codigo === this.nuevoProducto.codigo)) {
+            this.errorNombreProducto = '⚠️ Ya existe un producto con ese código'
+            setTimeout(() => { this.errorNombreProducto = '' }, 5000)
+            return
+        }
+        if (this.catalogo.find(p => p.nombre.toLowerCase() === this.nuevoProducto.nombre.toLowerCase())) {
+            this.errorNombreProducto = '⚠️ Ya existe un producto con ese nombre'
+            setTimeout(() => { this.errorNombreProducto = '' }, 5000)
+            return
+        }
+        let producto = {
+            codigo: this.nuevoProducto.codigo,
+            nombre: this.nuevoProducto.nombre,
+            precio: parseFloat(this.nuevoProducto.precio),
+            stock: 1,
+            categoria: this.nuevoProducto.categoria
+        }
+        this.catalogo.push(producto)
+        this.carrito.push({ ...producto, cantidad: 1 })
+        this.nuevoProducto = { nombre: '', precio: '', codigo: '', categoria: 'abarrotes' }
+        this.errorNombreProducto = ''
+        this.drawerAbierto = false
+    },
+
+    agregarDesdeDrawer(producto) {
+        if (producto.stock === 0) return
+        let enCarrito = this.carrito.find(p => p.codigo === producto.codigo)
+        if (enCarrito) {
+            if (enCarrito.cantidad < producto.stock) enCarrito.cantidad++
+        } else {
+            this.carrito.push({ ...producto, cantidad: 1 })
+        }
+        this.busqueda = ''
+        this.drawerAbierto = false
+    },
+
+   abrirEditar(index) {
+        this.indiceEditando = index
+        this.productoEditando = { ...this.catalogo[index], minimo: this.catalogo[index].minimo || 5, categoria: this.catalogo[index].categoria || 'abarrotes' }
+        this.modalEditar = true
+    },
+  
+
+    guardarEdicion() {
+        this.errorNombreEdicion = ''
+        if (this.indiceEditando === null) return
+        if (parseFloat(this.productoEditando.precio) <= 0) return
+        if (parseInt(this.productoEditando.stock) < 0) return
+        let duplicadoCodigo = this.catalogo.find((p, i) =>
+            p.codigo === this.productoEditando.codigo && i !== this.indiceEditando
+        )
+        if (duplicadoCodigo) {
+            this.errorNombreEdicion = '⚠️ Ya existe un producto con ese código'
+            setTimeout(() => { this.errorNombreEdicion = '' }, 5000)
+            return
+        }
+        let duplicadoNombre = this.catalogo.find((p, i) =>
+            p.nombre.toLowerCase() === this.productoEditando.nombre.toLowerCase() && i !== this.indiceEditando
+        )
+        if (duplicadoNombre) {
+            this.errorNombreEdicion = '⚠️ Ya existe un producto con ese nombre'
+            setTimeout(() => { this.errorNombreEdicion = '' }, 5000)
+            return
+        }
+        this.catalogo[this.indiceEditando] = {
+            ...this.productoEditando,
+            precio: parseFloat(this.productoEditando.precio),
+            costo: parseFloat(this.productoEditando.costo || 0),
+            stock: parseInt(this.productoEditando.stock),
+            minimo: parseInt(this.productoEditando.minimo),
+            categoria: this.productoEditando.categoria || 'abarrotes'
+        }
+        this.modalEditar = false
+        this.productoEditando = null
+        this.indiceEditando = null
+    },
+
+    eliminarProducto() {
+        if (this.indiceEditando === null) return
+        this.catalogo.splice(this.indiceEditando, 1)
+        this.modalEditar = false
+        this.productoEditando = null
+        this.indiceEditando = null
+    },
+
+    abrirProveedor(index) {
+    this.indiceProveedor = index
+    this.tabProveedor = 'info'
+    this.proveedorEditando = index === -1
+        ? { nombre: '', repartidor: '', telefono: '', diaPreventa: '', diaEntrega: '', adeudo: 0, lista: Array.from({length: 100}, () => ({producto: '', cantidad: ''})) }
+        : { ...this.proveedores[index], lista: this.proveedores[index].lista || Array.from({length: 100}, () => ({producto: '', cantidad: ''})) }
+    this.modalProveedor = true
+},
+
+    guardarProveedor() {
+        if (!this.proveedorEditando.nombre) return
+        if (parseFloat(this.proveedorEditando.adeudo) < 0) return
+        if (this.indiceProveedor === -1) {
+            this.proveedores.push({ ...this.proveedorEditando, adeudo: parseFloat(this.proveedorEditando.adeudo || 0) })
+        } else {
+            this.proveedores[this.indiceProveedor] = { ...this.proveedorEditando, adeudo: parseFloat(this.proveedorEditando.adeudo || 0) }
+        }
+        this.modalProveedor = false
+    },
+
+    eliminarProveedor() {
+        if (this.indiceProveedor === -1) return
+        this.proveedores.splice(this.indiceProveedor, 1)
+        this.modalProveedor = false
+    },
+
+    abrirPago(index) {
+        this.indicePago = index
+        this.nuevoPago = { nota: '', monto: '', metodo: 'Efectivo' }
+        this.modalPago = true
+    },
+
+    registrarPago() {
+        if (!this.nuevoPago.monto) return
+        if (parseFloat(this.nuevoPago.monto) <= 0) return
+        let proveedor = this.proveedores[this.indicePago]
+        let monto = parseFloat(this.nuevoPago.monto)
+        proveedor.adeudo = Math.max(0, proveedor.adeudo - monto)
+        this.historial.unshift({
+            tipo: 'pago',
+            hora: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: true }),
+            proveedor: proveedor.nombre,
+            nota: this.nuevoPago.nota,
+            metodo: this.nuevoPago.metodo,
+            monto: monto
+        })
+        this.modalPago = false
+    },
+
+    abrirDetalleHistorial(index) {
+        this.itemHistorial = this.historialFiltrado[index]
+        this.modalDetalleHistorial = true
+    },
+
+    cancelarVenta() {
+        if (!this.itemHistorial || this.itemHistorial.tipo !== 'venta') return
+        if (this.itemHistorial.items) {
+            this.itemHistorial.items.forEach(item => {
+                let p = this.catalogo.find(p => p.codigo === item.codigo)
+                if (p) p.stock += item.cantidad
+            })
+        }
+        let idx = this.historial.indexOf(this.itemHistorial)
+        if (idx !== -1) this.historial.splice(idx, 1)
+        this.modalDetalleHistorial = false
+    },
+
+    abrirAgregarProducto() {
+        this.nuevoProductoInv = { nombre: '', precio: '', codigo: '', costo: '', stock: '', categoria: 'abarrotes' }
+        this.modalAgregarProducto = true
+    },
+
+    guardarNuevoProducto() {
+        if (!this.nuevoProductoInv.nombre || !this.nuevoProductoInv.precio || !this.nuevoProductoInv.codigo) return
+        if (parseFloat(this.nuevoProductoInv.precio) <= 0) return
+        if (this.catalogo.find(p => p.codigo === this.nuevoProductoInv.codigo)) {
+            this.mostrarError('⚠️ Ya existe un producto con ese código')
+            return
+        }
+        if (this.catalogo.find(p => p.nombre.toLowerCase() === this.nuevoProductoInv.nombre.toLowerCase())) {
+            this.mostrarError('⚠️ Ya existe un producto con ese nombre')
+            return
+        }
+        
+    this.catalogo.push({
+            codigo: this.nuevoProductoInv.codigo,
+            nombre: this.nuevoProductoInv.nombre,
+            precio: parseFloat(this.nuevoProductoInv.precio),
+            costo: parseFloat(this.nuevoProductoInv.costo || 0),
+            stock: parseInt(this.nuevoProductoInv.stock || 0),
+            minimo: 5,
+            categoria: this.nuevoProductoInv.categoria || 'abarrotes'
+        })
+        
+        this.modalAgregarProducto = false
+    },
+    get resultadosBusqueda() {
+        if (!this.busqueda.trim()) return []
+        return this.catalogo.filter(p =>
+            p.nombre.toLowerCase().includes(this.busqueda.toLowerCase()) ||
+            p.codigo.includes(this.busqueda)
+        )
+    },
+
+    get proveedoresFiltrados() {
+        let lista = this.proveedores
+        if (this.busquedaProveedor.trim()) {
+            lista = lista.filter(p =>
+                p.nombre.toLowerCase().includes(this.busquedaProveedor.toLowerCase()) ||
+                p.repartidor.toLowerCase().includes(this.busquedaProveedor.toLowerCase())
+            )
+        }
+        if (this.filtroProveedor === 'hoy') {
+            lista = lista.filter(p => p.diaPreventa === this.diasSemana || p.diaEntrega === this.diasSemana)
+        }
+        if (this.filtroProveedor === 'adeudo') {
+            lista = lista.filter(p => p.adeudo > 0)
+        }
+        return lista
+    },
+
+    get historialFiltrado() {
+        if (this.filtroReporte === 'ventas') return this.historial.filter(h => h.tipo === 'venta')
+        if (this.filtroReporte === 'pagos') return this.historial.filter(h => h.tipo === 'pago')
+        return this.historial
+    },
+
+    get catalogoFiltrado() {
+        let lista = this.catalogo
+        if (this.busquedaInventario.trim()) {
+            lista = lista.filter(p =>
+                p.nombre.toLowerCase().includes(this.busquedaInventario.toLowerCase()) ||
+                p.codigo.includes(this.busquedaInventario)
+            )
+        }
+        if (this.filtroInventario === 'poco') {
+            lista = lista.filter(p => p.stock > 0 && p.stock <= (p.minimo || 5))
+        }
+        if (this.filtroInventario === 'agotado') {
+            lista = lista.filter(p => p.stock === 0)
+        }
+        return lista
+    },
+    get totalVentas() {
+    return this.historialFiltrado
+        .filter(h => h.tipo === 'venta')
+        .reduce((sum, h) => sum + h.monto, 0)
+},
+
+get numVentas() {
+    return this.historialFiltrado
+        .filter(h => h.tipo === 'venta').length
+},
+
+get totalGanancia() {
+    return this.historialFiltrado
+        .filter(h => h.tipo === 'venta')
+        .reduce((sum, h) => {
+            return sum + (h.items || []).reduce((s, item) => {
+                let p = this.catalogo.find(p => p.codigo === item.codigo)
+                let costo = p?.costo || 0
+                return s + ((item.precio - costo) * item.cantidad)
+            }, 0)
+        }, 0)
+},
+
+get margenPct() {
+    if (this.totalVentas === 0) return 0
+    return (this.totalGanancia / this.totalVentas * 100).toFixed(1)
+},
+
+get ticketPromedio() {
+    if (this.numVentas === 0) return 0
+    return this.totalVentas / this.numVentas
+},
+
+get masVendidos() {
+    let conteo = {}
+    this.historialFiltrado
+        .filter(h => h.tipo === 'venta')
+        .forEach(h => {
+            (h.items || []).forEach(item => {
+                conteo[item.nombre] = (conteo[item.nombre] || 0) + item.cantidad
+            })
+        })
+    let lista = Object.entries(conteo)
+        .map(([nombre, qty]) => ({ nombre, qty }))
+        .sort((a, b) => b.qty - a.qty)
+        .slice(0, 4)
+    let max = lista[0]?.qty || 1
+    return lista.map(p => ({ ...p, pct: Math.round(p.qty / max * 100) }))
+},
+
+get porCategoria() {
+    let colores = { botanas: '#38bdf8', bebidas: '#4ade80', dulces: '#facc15', limpieza: '#f87171', abarrotes: '#f59e0b', lacteos: '#e2e8f0', higiene: '#a78bfa' }
+    let conteo = {}
+    let total = 0
+    this.historialFiltrado
+        .filter(h => h.tipo === 'venta')
+        .forEach(h => {
+            (h.items || []).forEach(item => {
+                let p = this.catalogo.find(p => p.codigo === item.codigo)
+                let cat = p?.categoria || 'abarrotes'
+                conteo[cat] = (conteo[cat] || 0) + item.cantidad
+                total += item.cantidad
+            })
+        })
+    if (total === 0) return []
+    return Object.entries(conteo)
+        .map(([nombre, qty]) => ({
+            nombre,
+            qty,
+            pct: Math.round(qty / total * 100),
+            color: colores[nombre] || '#38bdf8'
+        }))
+        .sort((a, b) => b.qty - a.qty)
+},
+
+get graficaHoras() {
+    let horas = {}
+    for (let h = 8; h <= 20; h++) horas[h] = 0
+    this.historialFiltrado
+        .filter(h => h.tipo === 'venta')
+        .forEach(h => {
+            let hora = parseInt(h.hora?.split(':')[0])
+            if (hora >= 8 && hora <= 20) horas[hora]++
+        })
+    let vals = Object.values(horas)
+    let max = Math.max(...vals) || 1
+    return Object.entries(horas).map(([hora, qty]) => ({
+        hora,
+        qty,
+        pct: Math.round(qty / max * 100) || 5,
+        peak: qty === Math.max(...vals) && qty > 0
+    }))
+},
+
+get pagoEfectivo() {
+    return this.historialFiltrado
+        .filter(h => h.tipo === 'venta' && h.metodo === 'Efectivo')
+        .reduce((sum, h) => sum + h.monto, 0)
+},
+get pagoTransferencia() {
+    return this.historialFiltrado
+        .filter(h => h.tipo === 'venta' && h.metodo === 'Transferencia')
+        .reduce((sum, h) => sum + h.monto, 0)
+},
+get pagoTarjeta() {
+    return this.historialFiltrado
+        .filter(h => h.tipo === 'venta' && h.metodo === 'Tarjeta')
+        .reduce((sum, h) => sum + h.monto, 0)
+},
+get inventarioInactivo() {
+    let vendidos = new Set()
+    this.historial
+        .filter(h => h.tipo === 'venta')
+        .forEach(h => (h.items || []).forEach(i => vendidos.add(i.codigo)))
+    return this.catalogo
+        .filter(p => !vendidos.has(p.codigo) && p.stock > 0)
+        .slice(0, 3)
+},
+
+get dineroEstancado() {
+    return this.inventarioInactivo
+        .reduce((sum, p) => sum + (p.costo || p.precio) * p.stock, 0)
+},
+
+    get diasSemana() {
+        const dias = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']
+        return dias[new Date().getDay()]
+    },
+
+    get total() {
+        return this.carrito.reduce((sum, p) => sum + (p.precio * p.cantidad), 0)
+    },
+
+    get ganancia() {
+        if (!this.productoEditando) return { monto: 0, porcentaje: 0 }
+        let monto = (this.productoEditando.precio || 0) - (this.productoEditando.costo || 0)
+        let porcentaje = this.productoEditando.costo > 0
+            ? ((monto / this.productoEditando.costo) * 100).toFixed(1)
+            : 0
+        return { monto, porcentaje }
+    }
+}"
+  >
+    <!-- BARRA SUPERIOR -->
+    <header class="topbar">
+      <button class="hamburguesa" @click="menuAbierto = !menuAbierto">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+      <div class="logo">Stockeo</div>
+      <button
+        class="btn-campana"
+        x-show="vista === 'pos'"
+        @click="verNotificaciones = !verNotificaciones"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#38BDF8"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+        <span class="campana-punto" x-show="notificaciones.length > 0"></span>
+      </button>
+    </header>
+
+    <!-- PANEL DE NOTIFICACIONES -->
+    <div
+      class="notif-panel"
+      x-show="verNotificaciones && vista === 'pos'"
+      @click.away="verNotificaciones = false"
+    >
+      <div class="notif-header">
+        <span>🔔 Notificaciones</span>
+        <button class="notif-limpiar" @click="notificaciones = []">
+          Limpiar
+        </button>
+      </div>
+      <div class="notif-lista">
+        <template x-for="(n, i) in notificaciones" :key="i">
+          <div class="notif-item">
+            <span x-text="n.icono"></span>
+            <span x-text="n.texto"></span>
+          </div>
+        </template>
+        <div class="vacio" x-show="notificaciones.length === 0">
+          <p>Sin notificaciones</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- MENÚ LATERAL -->
+    <div
+      class="overlay"
+      x-show="menuAbierto"
+      @click="menuAbierto = false"
+    ></div>
+    <nav class="sidebar" :class="{ 'abierto': menuAbierto }">
+      <ul>
+        <li @click="vista = 'pos'; menuAbierto = false">🛒 Ventas</li>
+        <li @click="vista = 'historial'; menuAbierto = false">🧾 Historial</li>
+        <li @click="vista = 'inventario'; menuAbierto = false">
+          📦 Inventario
+        </li>
+        <li @click="vista = 'proveedores'; menuAbierto = false">
+          🚚 Proveedores
+        </li>
+        <li @click="vista = 'reportes'; menuAbierto = false">📊 Reportes</li>
+      </ul>
+      <div class="sidebar-footer">
+        <li @click="vista = 'ajustes'; menuAbierto = false">⚙️ Ajustes</li>
+      </div>
+    </nav>
+
+    <!-- ================================ -->
+    <!-- VISTA POS                        -->
+    <!-- ================================ -->
+    <main class="contenido" x-show="vista === 'pos'">
+      <!-- ÁREA DE ESCANEO -->
+      <div class="scanner-area">
+        <div class="scanner-icon">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#38BDF8"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="2" y="4" width="5" height="16" rx="1" />
+            <rect x="9" y="4" width="2" height="16" rx="1" />
+            <rect x="13" y="4" width="4" height="16" rx="1" />
+            <rect x="19" y="4" width="3" height="16" rx="1" />
+            <line
+              x1="1"
+              y1="22"
+              x2="23"
+              y2="22"
+              stroke="#38BDF8"
+              stroke-width="1.5"
+            />
+          </svg>
+        </div>
+        <input
+          class="input-scanner"
+          type="text"
+          placeholder="Escanea o escribe código..."
+          x-model="codigoScanner"
+          @keydown.enter="escanear()"
+        />
+        <button class="btn-agregar" @click="drawerAbierto = true">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#090D16"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- MENSAJE DE ERROR -->
+      <p class="error" x-show="mensajeError" x-text="mensajeError"></p>
+
+      <!-- LISTA DE PRODUCTOS -->
+      <div class="lista-productos">
+        <template x-for="(item, index) in carrito" :key="index">
+          <div class="carrito-card">
+            <div class="carrito-top">
+              <span class="carrito-nombre" x-text="item.nombre"></span>
+              <button
+                class="btn-eliminar-item"
+                @click="carrito.splice(index, 1)"
+              >
+                ✕
+              </button>
+            </div>
+            <div class="carrito-bottom">
+              <span class="carrito-precio"
+                >$<span x-text="item.precio"></span
+              ></span>
+              <div class="controles">
+                <button
+                  @click="item.cantidad > 1 ? item.cantidad-- : carrito.splice(index, 1)"
+                >
+                  −
+                </button>
+                <input
+                  class="input-cantidad"
+                  type="number"
+                  x-model.number="item.cantidad"
+                  @change="item.cantidad = Math.min(Math.max(1, item.cantidad), item.stock)"
+                  min="1"
+                  :max="item.stock"
+                />
+                <button
+                  @click="item.cantidad < item.stock ? item.cantidad++ : null"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+        <div class="vacio" x-show="carrito.length === 0">
+          <p>🛒 Escanea un producto para comenzar</p>
+        </div>
+      </div>
+
+      <!-- BARRA FIJA DE COBRO -->
+      <div class="barra-cobro">
+        <div class="total">
+          <span>Total</span>
+          <span class="monto">$<span x-text="total"></span></span>
+        </div>
+        <button class="btn-cobrar" @click="modalCobro = true">Cobrar</button>
+      </div>
+    </main>
+    <!-- ================================ -->
+    <!-- VISTA HISTORIAL                  -->
+    <!-- ================================ -->
+    <main class="contenido" x-show="vista === 'historial'">
+      <div class="prov-filtros">
+        <button
+          :class="filtroReporte === 'todos' ? 'filtro-activo' : 'filtro'"
+          @click="filtroReporte = 'todos'"
+        >
+          Todos
+        </button>
+        <button
+          :class="filtroReporte === 'ventas' ? 'filtro-activo' : 'filtro'"
+          @click="filtroReporte = 'ventas'"
+        >
+          Ventas
+        </button>
+        <button
+          :class="filtroReporte === 'pagos' ? 'filtro-activo' : 'filtro'"
+          @click="filtroReporte = 'pagos'"
+        >
+          Pagos
+        </button>
+      </div>
+
+      <div class="inv-lista">
+        <template x-for="(h, index) in historialFiltrado" :key="index">
+          <div
+            class="alert-card"
+            style="margin-bottom: 8px; cursor: pointer"
+            @click="abrirDetalleHistorial(index)"
+          >
+            <div class="alert-row">
+              <span class="rep-hora" x-text="h.hora"></span>
+              <span
+                class="alert-name"
+                x-text="h.tipo === 'venta' ? '🛒 ' + h.productos : '🚚 ' + h.proveedor"
+              ></span>
+              <span
+                :style="h.tipo === 'venta' ? 'color:#4ade80' : 'color:#f87171'"
+                style="font-size: 13px; font-weight: bold"
+                x-text="h.tipo === 'venta' ? '+$' + h.monto : '-$' + h.monto"
+              ></span>
+            </div>
+            <div class="alert-row" style="border: none; padding-top: 0">
+              <span
+                class="badge"
+                :class="h.tipo === 'venta' ? 'badge-yellow' : 'badge-red'"
+                x-text="h.metodo || 'Efectivo'"
+              ></span>
+              <span
+                style="color: #38bdf8; font-size: 11px; opacity: 0.5"
+                x-text="h.tipo === 'venta' ? 'Venta #' + h.numero : 'folio #' + h.nota"
+              ></span>
+            </div>
+          </div>
+        </template>
+        <div class="vacio" x-show="historialFiltrado.length === 0">
+          <p>🧾 Sin movimientos</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- ================================ -->
+    <!-- VISTA INVENTARIO                 -->
+    <!-- ================================ -->
+    <main class="contenido" x-show="vista === 'inventario'">
+      <div class="prov-topbar">
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="🔍 Buscar producto..."
+          x-model="busquedaInventario"
+        />
+        <button class="btn-prov-nuevo" @click="abrirAgregarProducto()">
+          +
+        </button>
+      </div>
+
+      <div class="prov-filtros">
+        <button
+          :class="filtroInventario === 'todos' ? 'filtro-activo' : 'filtro'"
+          @click="filtroInventario = 'todos'"
+        >
+          Todos (<span x-text="catalogo.length"></span>)
+        </button>
+        <button
+          :class="filtroInventario === 'poco' ? 'filtro-activo' : 'filtro'"
+          @click="filtroInventario = 'poco'"
+        >
+          Pocas ⚠️ (<span
+            x-text="catalogo.filter(p => p.stock > 0 && p.stock <= (p.minimo || 5)).length"
+          ></span
+          >)
+        </button>
+        <button
+          :class="filtroInventario === 'agotado' ? 'filtro-activo' : 'filtro'"
+          @click="filtroInventario = 'agotado'"
+        >
+          Agotado 🔴 (<span
+            x-text="catalogo.filter(p => p.stock === 0).length"
+          ></span
+          >)
+        </button>
+      </div>
+
+      <div class="inv-lista">
+        <template x-for="(p, index) in catalogoFiltrado" :key="p.codigo">
+          <div class="inv-card">
+            <div class="inv-fila-top">
+              <div
+                class="cat-badge"
+                :style="'background:' + (categorias[p.categoria]?.color || '#38bdf8') + '22; color:' + (categorias[p.categoria]?.color || '#38bdf8')"
+              >
+                <span x-text="categorias[p.categoria]?.icono || '📦'"></span>
+              </div>
+              <div class="inv-nombre" x-text="p.nombre"></div>
+              <div class="inv-precio">$<span x-text="p.precio"></span></div>
+              <button
+                class="inv-btn-editar"
+                @click="abrirEditar(catalogo.indexOf(p))"
+              >
+                ✏️
+              </button>
+            </div>
+
+            <div class="inv-fila-bottom">
+              <span class="inv-codigo">🔖 <span x-text="p.codigo"></span></span>
+              <span
+                class="inv-stock"
+                :class="p.stock === 0 ? 'agotado' : p.stock <= (p.minimo || 5) ? 'bajo' : 'normal'"
+              >
+                Disponibles: <span x-text="p.stock"></span>
+              </span>
+            </div>
+          </div>
+        </template>
+        <div class="vacio" x-show="catalogoFiltrado.length === 0">
+          <p>📦 Sin productos</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- ================================ -->
+    <!-- VISTA PROVEEDORES                -->
+    <!-- ================================ -->
+    <main class="contenido" x-show="vista === 'proveedores'">
+      <div class="prov-topbar">
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="🔍 Buscar proveedor..."
+          x-model="busquedaProveedor"
+        />
+        <button class="btn-prov-nuevo" @click="abrirProveedor(-1)">+</button>
+      </div>
+
+      <div class="prov-filtros">
+        <button
+          :class="filtroProveedor === 'todos' ? 'filtro-activo' : 'filtro'"
+          @click="filtroProveedor = 'todos'"
+        >
+          Todos
+        </button>
+        <button
+          :class="filtroProveedor === 'hoy' ? 'filtro-activo' : 'filtro'"
+          @click="filtroProveedor = 'hoy'"
+        >
+          Vienen Hoy
+        </button>
+        <button
+          :class="filtroProveedor === 'adeudo' ? 'filtro-activo' : 'filtro'"
+          @click="filtroProveedor = 'adeudo'"
+        >
+          Con Adeudo
+        </button>
+      </div>
+
+      <div class="prov-lista">
+        <template x-for="(p, index) in proveedoresFiltrados" :key="index">
+          <div
+            class="prov-card"
+            @click="abrirProveedor(proveedores.indexOf(p))"
+          >
+            <div class="prov-fila-top">
+              <span class="prov-nombre"
+                >🚚 <span x-text="p.nombre"></span
+              ></span>
+              <span
+                class="prov-adeudo"
+                :class="p.adeudo > 0 ? 'adeudo-pendiente' : 'adeudo-ok'"
+                x-text="p.adeudo > 0 ? '🚨 $' + p.adeudo.toFixed(2) : '✅ Al corriente'"
+              ></span>
+            </div>
+            <div class="prov-repartidor">
+              👤 <span x-text="p.repartidor"></span>
+            </div>
+            <div class="prov-dias">
+              <span class="dia-chip preventa"
+                >🗓️ <span x-text="p.diaPreventa"></span>: Preventa</span
+              >
+              <span class="dia-flecha">➔</span>
+              <span class="dia-chip entrega"
+                >📦 <span x-text="p.diaEntrega"></span>: Entrega</span
+              >
+            </div>
+            <button
+              class="btn-registrar-pago"
+              x-show="p.adeudo > 0"
+              @click.stop="abrirPago(proveedores.indexOf(p))"
+            >
+              💰 Registrar Pago
+            </button>
+          </div>
+        </template>
+        <div class="vacio" x-show="proveedoresFiltrados.length === 0">
+          <p>🚚 No hay proveedores</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- ================================ -->
+    <!-- VISTA REPORTES                   -->
+    <!-- ================================ -->
+    <main class="contenido" x-show="vista === 'reportes'">
+     <div class="rep-filtros" x-show="!vistaCierre">
+        <button
+          :class="filtroReporte === 'hoy' ? 'filtro-activo' : 'filtro'"
+          @click="filtroReporte = 'hoy'"
+        >
+          Hoy
+        </button>
+        <button
+          :class="filtroReporte === 'ayer' ? 'filtro-activo' : 'filtro'"
+          @click="filtroReporte = 'ayer'"
+        >
+          Ayer
+        </button>
+        <button
+          :class="filtroReporte === 'semana' ? 'filtro-activo' : 'filtro'"
+          @click="filtroReporte = 'semana'"
+        >
+          Semana
+        </button>
+        <button
+          :class="filtroReporte === 'mes' ? 'filtro-activo' : 'filtro'"
+          @click="filtroReporte = 'mes'"
+        >
+          Mes
+        </button>
+      </div>
+        <!-- BANNER CIERRE MENSUAL -->
+      <div class="cierre-banner" x-show="!vistaCierre" @click="vistaCierre = true">
+        <div class="cierre-banner-left">
+          <span class="cierre-icono">📊</span>
+          <div>
+            <div class="cierre-titulo">Balance Mensual</div>
+            <div class="cierre-sub">Flujo de efectivo · Cierre · Indicadores</div>
+          </div>
+        </div>
+        <span class="cierre-flecha">›</span>
+      </div>
+
+      <div class="rep-scroll" x-show="!vistaCierre">
+        
+
+        <!-- KPIs -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">💰 Ventas</span>
+            <span class="kpi-val green"
+              >$<span x-text="totalVentas.toFixed(0)"></span
+            ></span>
+            <span class="kpi-sub"
+              ><span x-text="numVentas"></span> transacciones</span
+            >
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">📈 Ganancia</span>
+            <span class="kpi-val green"
+              >$<span x-text="totalGanancia.toFixed(0)"></span
+            ></span>
+            <span class="kpi-sub"
+              ><span x-text="margenPct"></span>% margen</span
+            >
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">🧾 Ticket prom.</span>
+            <span class="kpi-val"
+              >$<span x-text="ticketPromedio.toFixed(1)"></span
+            ></span>
+            <span class="kpi-sub">por venta</span>
+          </div>
+        </div>
+
+        <!-- LISTA DE SURTIDO -->
+        <div>
+          <div class="rep-section-label">⚠️ Lista de surtido</div>
+          <div class="alert-card">
+            <template
+              x-for="p in catalogo.filter(p => p.stock === 0 || p.stock <= (p.minimo || 5))"
+              :key="p.codigo"
+            >
+              <div class="alert-row">
+                <span class="alert-sku" x-text="p.codigo"></span>
+                <span class="alert-name" x-text="p.nombre"></span>
+                <span
+                  class="alert-stock"
+                  :style="p.stock === 0 ? 'color:#f87171' : 'color:#facc15'"
+                  x-text="p.stock + ' pzas'"
+                ></span>
+                <span
+                  class="badge"
+                  :class="p.stock === 0 ? 'badge-red' : 'badge-yellow'"
+                  x-text="p.stock === 0 ? 'Agotado' : 'Stock bajo'"
+                ></span>
+              </div>
+            </template>
+            <div
+              class="alert-row"
+              x-show="catalogo.filter(p => p.stock === 0 || p.stock <= (p.minimo || 5)).length === 0"
+            >
+              <span class="alert-name" style="color: #4ade80"
+                >✅ Todo en orden</span
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- MÁS VENDIDOS + POR CATEGORÍA -->
+        <div class="two-col">
+          <div>
+            <div class="rep-section-label">🔥 Más vendidos</div>
+            <div class="alert-card">
+              <template x-for="p in masVendidos" :key="p.nombre">
+                <div class="top-row">
+                  <span class="top-name" x-text="p.nombre"></span>
+                  <div class="bar-wrap">
+                    <div class="bar-fill" :style="'width:' + p.pct + '%'"></div>
+                  </div>
+                  <span class="top-qty" x-text="p.qty + ' pzas'"></span>
+                </div>
+              </template>
+              <div class="top-row" x-show="masVendidos.length === 0">
+                <span class="top-name" style="color: #38bdf8; opacity: 0.5"
+                  >Sin ventas aún</span
+                >
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="rep-section-label">🍩 Por categoría</div>
+            <div class="alert-card">
+              <template x-for="c in porCategoria" :key="c.nombre">
+                <div class="cat-row">
+                  <div class="cat-dot" :style="'background:' + c.color"></div>
+                  <span class="cat-name" x-text="c.nombre"></span>
+                  <div class="cat-bar-wrap">
+                    <div
+                      class="bar-fill"
+                      :style="'width:' + c.pct + '%; background:' + c.color"
+                    ></div>
+                  </div>
+                  <span class="cat-pct" x-text="c.pct + '%'"></span>
+                </div>
+              </template>
+              <div class="cat-row" x-show="porCategoria.length === 0">
+                <span class="cat-name" style="color: #38bdf8; opacity: 0.5"
+                  >Sin ventas aún</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- GRÁFICA POR HORA -->
+        <div class="chart-box">
+          <div class="rep-section-label" style="margin-bottom: 8px">
+            🕐 Actividad por hora
+          </div>
+          <div class="chart-area">
+            <template x-for="barra in graficaHoras" :key="barra.hora">
+              <div
+                class="chart-bar-rep"
+                :class="barra.peak ? 'peak' : ''"
+                :style="'height:' + barra.pct + '%'"
+              ></div>
+            </template>
+          </div>
+          <div class="chart-labels">
+            <template x-for="barra in graficaHoras" :key="barra.hora">
+              <span class="chart-lbl" x-text="barra.hora"></span>
+            </template>
+          </div>
+        </div>
+
+        <!-- MÉTODOS DE PAGO + INVENTARIO INACTIVO -->
+        <div class="finance-grid">
+          <div class="finance-card">
+            <div class="rep-section-label">💳 Métodos de pago</div>
+            <div class="fin-row">
+              <span class="fin-label">Efectivo</span>
+              <span class="fin-val"
+                >$<span x-text="pagoEfectivo.toFixed(0)"></span>
+                <span
+                  style="color: #38bdf8; font-size: 11px; opacity: 0.7"
+                  x-text="totalVentas > 0 ? Math.round(pagoEfectivo/totalVentas*100) + '%' : '0%'"
+                ></span
+              ></span>
+            </div>
+            <div class="fin-row">
+              <span class="fin-label">Transferencia</span>
+              <span class="fin-val"
+                >$<span x-text="pagoTransferencia.toFixed(0)"></span
+              ></span>
+            </div>
+            <div class="fin-row">
+              <span class="fin-label">Tarjeta</span>
+              <span class="fin-val"
+                >$<span x-text="pagoTarjeta.toFixed(0)"></span
+              ></span>
+            </div>
+            <div class="fin-row fin-total">
+              <span class="fin-label">Total en caja</span>
+              <span class="fin-val" style="color: #4ade80"
+                >$<span x-text="totalVentas.toFixed(0)"></span
+              ></span>
+            </div>
+          </div>
+          <div class="finance-card">
+            <div class="rep-section-label">📦 Inventario inactivo</div>
+            <template x-for="p in inventarioInactivo" :key="p.codigo">
+              <div class="inact-item">
+                <span class="inact-name" x-text="p.nombre"></span>
+                <span class="inact-val" x-text="p.stock + ' pzas'"></span>
+              </div>
+            </template>
+            <div class="inact-footer">
+              <span style="color: #38bdf8; font-size: 11px"
+                >Dinero estancado</span
+              >
+              <span style="color: #f87171; font-size: 13px; font-weight: 500"
+                >$<span x-text="dineroEstancado.toFixed(0)"></span
+              ></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+        
+      <!-- CIERRE MENSUAL (dentro de reportes) -->
+      <div x-show="vistaCierre">
+    <div class="cierre-header">
+    <button class="cierre-back" @click="vistaCierre = false">
+      ‹ Reportes
+    </button>
+
+    <select class="cierre-mes-select" x-model="mesSeleccionado">
+      <option>Junio 2026</option>
+      <option>Mayo 2026</option>
+      <option>Abril 2026</option>
+      <option>Marzo 2026</option>
+      </select>
+      </div>
+
+      <div class="cierre-scroll">
+        <!-- FLUJO DE EFECTIVO -->
+        <div class="cierre-seccion">
+          <div class="cierre-seccion-label">
+            🏢 Flujo de Efectivo — Cierre Mensual
+          </div>
+
+          <div class="cierre-card">
+            <div class="cierre-fila ingreso">
+              <span class="cierre-signo">+</span>
+              <span class="cierre-concepto"
+                >Ingresos Totales (Ventas del Mes)</span
+              >
+              <span class="cierre-monto verde"
+                >$<span x-text="totalVentas.toFixed(2)"></span
+              ></span>
+            </div>
+
+            <div class="cierre-fila egreso">
+              <span class="cierre-signo">−</span>
+              <span class="cierre-concepto"
+                >Egresos (Compras a Proveedores)</span
+              >
+              <span class="cierre-monto rojo">
+                −$<span
+                  x-text="proveedores.reduce((s,p) => s + (p.adeudo || 0), 0).toFixed(2)"
+                ></span>
+              </span>
+            </div>
+
+            <div class="cierre-fila egreso">
+              <span class="cierre-signo">−</span>
+              <div class="cierre-concepto-edit">
+                <span>Gastos Operativos (Luz, Renta, Merma…)</span>
+                <input
+                  class="cierre-input"
+                  type="number"
+                  placeholder="$ 0.00"
+                  x-model="gastosOperativos"
+                  inputmode="decimal"
+                  min="0"
+                />
+              </div>
+              <span class="cierre-monto rojo">
+                −$<span
+                  x-text="parseFloat(gastosOperativos || 0).toFixed(2)"
+                ></span>
+              </span>
+            </div>
+
+            <div class="cierre-divisor"></div>
+
+            <div class="cierre-fila neto">
+              <span class="cierre-signo">=</span>
+              <span class="cierre-concepto"
+                ><strong>Rendimiento Neto</strong></span
+              >
+              <span
+                class="cierre-monto"
+                :class="(totalVentas - proveedores.reduce((s,p)=>s+(p.adeudo||0),0) - parseFloat(gastosOperativos||0)) >= 0 ? 'verde' : 'rojo'"
+              >
+                $<span
+                  x-text="(totalVentas - proveedores.reduce((s,p)=>s+(p.adeudo||0),0) - parseFloat(gastosOperativos||0)).toFixed(2)"
+                ></span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- INDICADORES -->
+        <div class="cierre-seccion">
+          <div class="cierre-seccion-label">📈 Indicadores de Control</div>
+
+          <div class="cierre-card">
+            <!-- Margen -->
+            <div class="indicador-bloque">
+              <div class="indicador-fila">
+                <span class="indicador-label">Margen de Utilidad</span>
+                <span
+                  class="indicador-val"
+                  :class="parseFloat(margenPct) >= 20 ? 'verde' : parseFloat(margenPct) >= 10 ? 'amarillo' : 'rojo'"
+                  x-text="margenPct + '%'"
+                ></span>
+              </div>
+              <div class="ind-bar-wrap">
+                <div
+                  class="ind-bar-fill"
+                  :style="'width:' + Math.min(parseFloat(margenPct), 100) + '%; background:' + (parseFloat(margenPct) >= 20 ? '#4ade80' : parseFloat(margenPct) >= 10 ? '#facc15' : '#f87171')"
+                ></div>
+              </div>
+              <span
+                class="indicador-estado"
+                x-text="parseFloat(margenPct) >= 20 ? '✅ Saludable' : parseFloat(margenPct) >= 10 ? '⚠️ Aceptable' : '🔴 Bajo'"
+              ></span>
+            </div>
+
+            <div class="cierre-divisor"></div>
+
+            <!-- Meta mensual -->
+            <div class="indicador-bloque">
+              <div class="indicador-fila">
+                <span class="indicador-label">Meta Mensual de Venta</span>
+                <span class="indicador-val" style="color: #38bdf8">
+                  $<input
+                    class="cierre-input-inline"
+                    type="number"
+                    placeholder="meta"
+                    x-model="metaMensual"
+                    inputmode="decimal"
+                  />
+                </span>
+              </div>
+              <div class="ind-bar-wrap">
+                <div
+                  class="ind-bar-fill"
+                  :style="'width:' + (metaMensual > 0 ? Math.min(totalVentas / metaMensual * 100, 100) : 0) + '%; background:#38bdf8'"
+                ></div>
+              </div>
+              <span
+                class="indicador-estado"
+                x-text="metaMensual > 0 ? Math.round(totalVentas / metaMensual * 100) + '% completada' : 'Escribe tu meta arriba'"
+              ></span>
+            </div>
+
+            <div class="cierre-divisor"></div>
+
+            <!-- Ritmo de la semana -->
+            <div class="indicador-bloque">
+              <div class="indicador-fila">
+                <span class="indicador-label">Ritmo de la Semana</span>
+                <span class="indicador-val verde">🟢 Al día</span>
+              </div>
+              <span class="indicador-estado" style="opacity: 0.5">
+                Disponible cuando haya historial de semanas anteriores
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </main>
+
+    <!-- ================================ -->
+    <!-- VISTA AJUSTES                    -->
+    <!-- ================================ -->
+    <main class="contenido" x-show="vista === 'ajustes'">
+      <h2 class="inv-titulo">⚙️ Ajustes</h2>
+      <p style="color: #38bdf8; margin-top: 20px; opacity: 0.5">
+        Próximamente...
+      </p>
+    </main>
+
+    <!-- MODAL REGISTRAR PAGO -->
+    <div class="modal-overlay" x-show="modalPago">
+      <div class="modal">
+        <h2 class="modal-titulo">💰 Registrar Pago</h2>
+        <p class="pago-proveedor" x-show="indicePago !== null">
+          🚚
+          <span
+            x-text="indicePago !== null ? proveedores[indicePago]?.nombre : ''"
+          ></span>
+        </p>
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="# Folio de Compra (ej: 45821)"
+          x-model="nuevoPago.nota"
+        />
+        <input
+          class="input-drawer"
+          type="number"
+          placeholder="💰 Monto $"
+          x-model="nuevoPago.monto"
+          inputmode="decimal"
+          min="0"
+          @focus="let el = $event.target; setTimeout(() => { el.selectionStart = 0; el.selectionEnd = el.value.length }, 100)"
+        />
+        <div class="inv-precio-campo" style="margin-bottom: 8px">
+          <label style="color: #38bdf8; font-size: 12px">Método de pago</label>
+          <select class="input-drawer" x-model="nuevoPago.metodo">
+            <option>Efectivo</option>
+            <option>Transferencia</option>
+            <option>Tarjeta</option>
+          </select>
+        </div>
+        <div class="modal-botones">
+          <button class="btn-cancelar" @click="modalPago = false">
+            Cancelar
+          </button>
+          <button
+            class="btn-confirmar"
+            :disabled="!nuevoPago.monto"
+            @click="registrarPago()"
+          >
+            ✅ Registrar
+          </button>
+        </div>
+      </div>
+    </div>
+    <!-- MODAL PROVEEDOR -->
+    <div class="modal-overlay" x-show="modalProveedor">
+      <div class="modal modal-proveedor">
+        <h2 class="modal-titulo">🚚 Proveedor</h2>
+
+        <div class="prov-tabs">
+          <button
+            :class="tabProveedor === 'info' ? 'tab-activo' : 'tab'"
+            @click="tabProveedor = 'info'"
+          >
+            📋 Info
+          </button>
+          <button
+            :class="tabProveedor === 'lista' ? 'tab-activo' : 'tab'"
+            @click="tabProveedor = 'lista'"
+          >
+            📝 Lista de Pedido
+          </button>
+        </div>
+
+        <div x-show="tabProveedor === 'info'" class="tab-contenido">
+          <input
+            class="input-drawer"
+            type="text"
+            placeholder="Nombre del proveedor"
+            x-model="proveedorEditando.nombre"
+          />
+          <input
+            class="input-drawer"
+            type="text"
+            placeholder="👤 Nombre del repartidor"
+            x-model="proveedorEditando.repartidor"
+          />
+          <input
+            class="input-drawer"
+            type="tel"
+            placeholder="📞 Teléfono"
+            x-model="proveedorEditando.telefono"
+            inputmode="tel"
+          />
+          <div class="inv-precios">
+            <div class="inv-precio-campo">
+              <label>🗓️ Día Preventa</label>
+              <select
+                class="input-drawer"
+                x-model="proveedorEditando.diaPreventa"
+              >
+                <option value="">Seleccionar</option>
+                <option>Lunes</option>
+                <option>Martes</option>
+                <option>Miércoles</option>
+                <option>Jueves</option>
+                <option>Viernes</option>
+                <option>Sábado</option>
+                <option>Domingo</option>
+              </select>
+            </div>
+            <div class="inv-precio-campo">
+              <label>📦 Día Entrega</label>
+              <select
+                class="input-drawer"
+                x-model="proveedorEditando.diaEntrega"
+              >
+                <option value="">Seleccionar</option>
+                <option>Lunes</option>
+                <option>Martes</option>
+                <option>Miércoles</option>
+                <option>Jueves</option>
+                <option>Viernes</option>
+                <option>Sábado</option>
+                <option>Domingo</option>
+              </select>
+            </div>
+          </div>
+          <input
+            class="input-drawer"
+            type="number"
+            placeholder="💰 Adeudo $"
+            x-model="proveedorEditando.adeudo"
+            inputmode="decimal"
+            min="0"
+          />
+          <div class="modal-botones">
+            <button
+              class="btn-eliminar"
+              x-show="indiceProveedor !== -1"
+              @click="eliminarProveedor()"
+            >
+              🗑️ Eliminar
+            </button>
+            <button class="btn-cancelar" @click="modalProveedor = false">
+              Cancelar
+            </button>
+            <button class="btn-confirmar" @click="guardarProveedor()">
+              ✅ Guardar
+            </button>
+          </div>
+        </div>
+
+        <div
+          x-show="tabProveedor === 'lista'"
+          class="tab-contenido lista-pedido-wrap"
+        >
+          <div class="lista-pedido-scroll">
+            <template x-for="(linea, i) in proveedorEditando.lista" :key="i">
+              <div class="lista-pedido-fila">
+                <span class="lista-num" x-text="i + 1"></span>
+                <input
+                  class="input-lista-producto"
+                  type="text"
+                  placeholder="Producto..."
+                  x-model="linea.producto"
+                />
+                <input
+                  class="input-lista-cantidad"
+                  type="number"
+                  placeholder="Cant."
+                  x-model="linea.cantidad"
+                  inputmode="numeric"
+                  min="0"
+                />
+              </div>
+            </template>
+          </div>
+          <div class="modal-botones" style="margin-top: 12px">
+            <button class="btn-cancelar" @click="modalProveedor = false">
+              Cancelar
+            </button>
+            <button class="btn-confirmar" @click="guardarProveedor()">
+              ✅ Guardar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL AGREGAR PRODUCTO -->
+    <div class="modal-overlay" x-show="modalAgregarProducto">
+      <div class="modal">
+        <button class="btn-cerrar-drawer" @click="modalAgregarProducto = false">
+          ✕
+        </button>
+        <h2 class="modal-titulo">➕ Nuevo Producto</h2>
+
+        <div class="cat-selector">
+          <p class="icono-label">Categoría</p>
+          <div class="cat-grid">
+            <template x-for="(val, key) in categorias" :key="key">
+              <button
+                :class="nuevoProductoInv.categoria === key ? 'cat-btn-activo' : ''"
+                :style="nuevoProductoInv.categoria === key ? 'border-color:' + val.color + '; background:' + val.color + '22; color:' + val.color : ''"
+                @click="nuevoProductoInv.categoria = key"
+              >
+                <span x-text="val.icono"></span>
+                <span x-text="key"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="Nombre del producto"
+          x-model="nuevoProductoInv.nombre"
+        />
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="Código de barras"
+          x-model="nuevoProductoInv.codigo"
+        />
+        <div class="inv-precios">
+          <div class="inv-precio-campo">
+            <label>$ Precio de Compra</label>
+            <input
+              class="input-drawer"
+              type="number"
+              placeholder="0.00"
+              x-model="nuevoProductoInv.costo"
+              inputmode="decimal"
+              min="0"
+            />
+          </div>
+          <div class="inv-precio-campo">
+            <label>$ Precio de Venta</label>
+            <input
+              class="input-drawer"
+              type="number"
+              placeholder="0.00"
+              x-model="nuevoProductoInv.precio"
+              inputmode="decimal"
+              min="0"
+            />
+          </div>
+        </div>
+        <div class="inv-precio-campo">
+          <label>Stock inicial</label>
+          <input
+            class="input-drawer"
+            type="number"
+            placeholder="0"
+            x-model="nuevoProductoInv.stock"
+            inputmode="numeric"
+            min="0"
+          />
+        </div>
+        <div class="modal-botones">
+          <button class="btn-cancelar" @click="modalAgregarProducto = false">
+            Cancelar
+          </button>
+          <button
+            class="btn-confirmar"
+            :disabled="!nuevoProductoInv.nombre || !nuevoProductoInv.precio || !nuevoProductoInv.codigo"
+            @click="guardarNuevoProducto()"
+          >
+            ✅ Guardar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL EDITAR PRODUCTO -->
+    <div class="modal-overlay" x-show="modalEditar">
+      <div class="modal">
+        <button class="btn-cerrar-drawer" @click="modalEditar = false">
+          ✕
+        </button>
+        <h2 class="modal-titulo">✏️ Editar Producto</h2>
+
+        <div class="cat-selector">
+          <p class="icono-label">Categoría</p>
+          <div class="cat-grid">
+            <template x-for="(val, key) in categorias" :key="key">
+              <button
+                :class="productoEditando.categoria === key ? 'cat-btn-activo' : ''"
+                :style="productoEditando.categoria === key ? 'border-color:' + val.color + '; background:' + val.color + '22; color:' + val.color : ''"
+                @click="productoEditando.categoria = key"
+              >
+                <span x-text="val.icono"></span>
+                <span x-text="key"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="Nombre"
+          x-model="productoEditando.nombre"
+        />
+        <p
+          class="error"
+          x-show="errorNombreEdicion"
+          x-text="errorNombreEdicion"
+        ></p>
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="Código"
+          x-model="productoEditando.codigo"
+        />
+        <div class="inv-precios">
+          <div class="inv-precio-campo">
+            <label>$ Precio de Compra</label>
+            <input
+              class="input-drawer"
+              type="number"
+              placeholder="0.00"
+              x-model="productoEditando.costo"
+              inputmode="decimal"
+              min="0"
+            />
+          </div>
+          <div class="inv-precio-campo">
+            <label>$ Precio de Venta</label>
+            <input
+              class="input-drawer"
+              type="number"
+              placeholder="0.00"
+              x-model="productoEditando.precio"
+              inputmode="decimal"
+              min="0"
+            />
+          </div>
+        </div>
+        <div
+          class="inv-ganancia"
+          x-show="productoEditando.costo > 0 && productoEditando.precio > 0"
+        >
+          📊 Ganancia estimada:
+          <span class="ganancia-monto"
+            >$<span x-text="ganancia.monto"></span
+          ></span>
+          <span class="ganancia-pct"
+            >(<span x-text="ganancia.porcentaje"></span>%)</span
+          >
+        </div>
+        <div class="inv-precio-campo">
+          <label>Disponibles</label>
+          <input
+            class="input-drawer"
+            type="number"
+            placeholder="0"
+            x-model="productoEditando.stock"
+            inputmode="numeric"
+            min="0"
+          />
+        </div>
+        <input type="hidden" x-model="productoEditando.minimo" />
+        <div class="modal-botones">
+          <button class="btn-eliminar" @click="eliminarProducto()">
+            🗑️ Eliminar
+          </button>
+          <button class="btn-confirmar" @click="guardarEdicion()">
+            ✅ Guardar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DRAWER DEL + -->
+    <div
+      class="modal-overlay"
+      x-show="drawerAbierto"
+      @click.self="drawerAbierto = false"
+    >
+      <div class="modal">
+        <button class="btn-cerrar-drawer" @click="drawerAbierto = false">
+          ✕
+        </button>
+        <h3 class="drawer-titulo">🔍 Buscar producto</h3>
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="Nombre o código..."
+          x-model="busqueda"
+        />
+        <div class="drawer-resultados" x-show="busqueda.trim()">
+          <template x-for="p in resultadosBusqueda" :key="p.codigo">
+            <div class="drawer-fila">
+              <div
+                class="cat-badge"
+                :style="'background:' + (categorias[p.categoria]?.color || '#38bdf8') + '22; color:' + (categorias[p.categoria]?.color || '#38bdf8')"
+              >
+                <span x-text="categorias[p.categoria]?.icono || '📦'"></span>
+              </div>
+              <div class="drawer-info">
+                <span class="drawer-nombre" x-text="p.nombre"></span>
+                <span class="drawer-precio"
+                  >$<span x-text="p.precio"></span
+                ></span>
+                <span
+                  class="drawer-stock"
+                  :class="p.stock === 0 ? 'agotado' : p.stock <= 3 ? 'bajo' : 'normal'"
+                  x-text="p.stock === 0 ? '🔴 Agotado' : p.stock <= 3 ? '⚠️ Stock: ' + p.stock : '✅ Stock: ' + p.stock"
+                ></span>
+              </div>
+              <button
+                class="btn-add-resultado"
+                :disabled="p.stock === 0"
+                @click="agregarDesdeDrawer(p)"
+              >
+                +
+              </button>
+            </div>
+          </template>
+          <p class="sin-resultados" x-show="resultadosBusqueda.length === 0">
+            Sin resultados
+          </p>
+        </div>
+        <div class="drawer-divider"></div>
+
+        <h3 class="drawer-titulo">➕ Producto rápido</h3>
+        <div class="cat-selector">
+          <p class="icono-label">Categoría</p>
+          <div class="cat-grid">
+            <template x-for="(val, key) in categorias" :key="key">
+              <button
+                class="cat-btn"
+                :class="nuevoProducto.categoria === key ? 'cat-btn-activo' : ''"
+                :style="nuevoProducto.categoria === key ? 'border-color:' + val.color + '; background:' + val.color + '22; color:' + val.color : ''"
+                @click="nuevoProducto.categoria = key"
+              >
+                <span x-text="val.icono"></span>
+                <span x-text="key"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="Nombre del producto"
+          x-model="nuevoProducto.nombre"
+        />
+
+        <p
+          class="error"
+          x-show="errorNombreProducto"
+          x-text="errorNombreProducto"
+        ></p>
+        <input
+          class="input-drawer"
+          type="number"
+          placeholder="Precio $"
+          x-model="nuevoProducto.precio"
+          inputmode="decimal"
+          min="0"
+        />
+        <input
+          class="input-drawer"
+          type="text"
+          placeholder="Código de barras"
+          x-model="nuevoProducto.codigo"
+        />
+        <p class="stock-auto">📦 Stock inicial: 1 automático</p>
+        <button
+          class="btn-guardar"
+          :disabled="!nuevoProducto.nombre || !nuevoProducto.precio || !nuevoProducto.codigo"
+          @click="guardarProductoRapido()"
+        >
+          Guardar producto
+        </button>
+      </div>
+    </div>
+
+    <!-- MODAL DE COBRO -->
+    <div class="modal-overlay" x-show="modalCobro">
+      <div class="modal">
+        <h2 class="modal-titulo">Resumen de Venta</h2>
+        <div class="modal-productos">
+          <template x-for="item in carrito" :key="item.codigo">
+            <div class="modal-fila">
+              <span x-text="item.nombre + ' x' + item.cantidad"></span>
+              <span>$<span x-text="item.precio * item.cantidad"></span></span>
+            </div>
+          </template>
+        </div>
+        <div class="modal-divider"></div>
+        <div class="modal-fila total-fila">
+          <span>Total</span>
+          <span class="modal-total">$<span x-text="total"></span></span>
+        </div>
+        <div class="inv-precio-campo" style="margin-bottom: 8px">
+          <label style="color: #38bdf8; font-size: 12px">Método de pago</label>
+          <select class="input-drawer" x-model="metodoPago">
+            <option>Efectivo</option>
+            <option>Transferencia</option>
+            <option>Tarjeta</option>
+          </select>
+        </div>
+
+        <div class="modal-recibido" x-show="metodoPago === 'Efectivo'">
+          <label>Recibido</label>
+          <div class="input-recibido-wrap">
+            <span>$</span>
+            <input
+              class="input-recibido"
+              type="number"
+              inputmode="numeric"
+              placeholder="0"
+              x-model="recibido"
+              min="0"
+            />
+          </div>
+        </div>
+
+        <div class="modal-cambio" x-show="recibido >= total && recibido > 0">
+          <span>Cambio</span>
+          <span class="cambio-monto"
+            >$<span x-text="recibido - total"></span
+          ></span>
+        </div>
+        <div
+          class="modal-advertencia"
+          x-show="recibido > 0 && recibido < total"
+        >
+          ⚠️ El monto recibido es menor al total
+        </div>
+        <div class="modal-botones">
+          <button
+            class="btn-cancelar"
+            @click="modalCobro = false; recibido = ''"
+          >
+            Cancelar
+          </button>
+          <button
+            class="btn-confirmar"
+            :disabled="(metodoPago === 'Efectivo' && (recibido < total || recibido == '')) || carrito.length === 0"
+            @click="
+                        historial.unshift({
+                            tipo: 'venta',
+                            hora: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: true }),
+                            numero: Math.floor(1000 + Math.random() * 9000),
+                            productos: carrito.map(p => p.cantidad + ' ' + p.nombre).join(', '),
+                            monto: total,
+                            metodo: metodoPago,
+                            items: [...carrito]
+                        });
+                        carrito.forEach(item => {
+                            let p = catalogo.find(p => p.codigo === item.codigo);
+                            if (p) p.stock -= item.cantidad;
+                        });
+                        carrito = [];
+                        modalCobro = false;
+                        recibido = ''
+                        metodoPago = 'Efectivo';
+                    "
+          >
+            ✅ Confirmar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DETALLE HISTORIAL -->
+    <div class="modal-overlay" x-show="modalDetalleHistorial">
+      <div class="modal" x-show="itemHistorial">
+        <template x-if="itemHistorial && itemHistorial.tipo === 'venta'">
+          <div>
+            <h2 class="modal-titulo">
+              🛒 Venta #<span x-text="itemHistorial?.numero"></span>
+            </h2>
+            <p class="rep-hora" style="text-align: center; margin-bottom: 12px">
+              ⏱️ <span x-text="itemHistorial?.hora"></span>
+            </p>
+            <div class="modal-productos">
+              <template
+                x-for="item in itemHistorial?.items || []"
+                :key="item.codigo"
+              >
+                <div class="modal-fila">
+                  <span x-text="item.nombre + ' x' + item.cantidad"></span>
+                  <span
+                    >$<span
+                      x-text="(item.precio * item.cantidad).toFixed(2)"
+                    ></span
+                  ></span>
+                </div>
+              </template>
+            </div>
+            <div class="modal-divider"></div>
+            <div class="modal-fila total-fila">
+              <span>Total</span>
+              <span class="modal-total"
+                >$<span x-text="itemHistorial?.monto.toFixed(2)"></span
+              ></span>
+            </div>
+            <div class="modal-botones" style="margin-top: 16px">
+              <button
+                class="btn-cancelar"
+                @click="modalDetalleHistorial = false"
+              >
+                Cerrar
+              </button>
+              <button class="btn-eliminar" @click="cancelarVenta()">
+                🚨 Cancelar Venta
+              </button>
+            </div>
+          </div>
+        </template>
+        <template x-if="itemHistorial && itemHistorial.tipo === 'pago'">
+          <div>
+            <h2 class="modal-titulo">🚚 Pago Proveedor</h2>
+            <p class="pago-proveedor">
+              🚚 <span x-text="itemHistorial?.proveedor"></span>
+            </p>
+            <div class="modal-fila" style="margin: 12px 0">
+              <span style="color: #38bdf8"> Folio #</span>
+              <span style="color: white" x-text="itemHistorial?.nota"></span>
+            </div>
+            <div class="modal-fila">
+              <span style="color: #38bdf8">Método</span>
+              <span style="color: white" x-text="itemHistorial?.metodo"></span>
+            </div>
+            <div class="modal-divider" style="margin: 12px 0"></div>
+            <div class="modal-fila total-fila">
+              <span>Monto</span>
+              <span class="rep-monto rojo"
+                >-$<span x-text="itemHistorial?.monto.toFixed(2)"></span
+              ></span>
+            </div>
+            <div class="modal-botones" style="margin-top: 16px">
+              <button
+                class="btn-cancelar"
+                @click="modalDetalleHistorial = false"
+              >
+                Cerrar
+              </button>
+              <button
+                class="btn-confirmar"
+                @click="modalDetalleHistorial = false"
+              >
+                ✏️ Editar Monto
+              </button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+    <script>
+      document.addEventListener("focusin", function (e) {
+        if (e.target.tagName === "INPUT" && e.target.type !== "checkbox") {
+          e.target.select();
+        }
+      });
+    </script>
+  </body>
+</html>
